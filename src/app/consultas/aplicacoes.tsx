@@ -52,6 +52,7 @@ export default function Aplicacoes() {
             <View style={styles.cardInfo}>
               <Text style={styles.banco} numberOfLines={1}>{item.banco}</Text>
               <Text style={styles.detalhe}>Cadastrada em {dataBR(item.criado_em)}</Text>
+              {!!item.observacao?.trim() && <Text style={styles.observacao}>{item.observacao}</Text>}
               {item.ultimo_saque_valor != null && item.ultimo_saque_data && <Text style={styles.detalheSaque}>Último saque: {moeda(item.ultimo_saque_valor)} · {dataBR(item.ultimo_saque_data)}</Text>}
             </View>
           </TouchableOpacity>
@@ -136,6 +137,7 @@ const styles = StyleSheet.create({
   cardInfo: { flex: 1, minWidth: 0 },
   banco: { fontSize: 17, fontWeight: "bold", color: "#1A1A1A" },
   detalhe: { fontSize: 12, color: "#666666", marginTop: 4 },
+  observacao: { fontSize: 13, color: "#555555", marginTop: 6, lineHeight: 18 },
   detalheSaque: { fontSize: 12, color: "#1565C0", fontWeight: "600", marginTop: 4 },
   cardDireita: { alignItems: "flex-end", gap: 10 },
   botaoCardSaque: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-end", paddingVertical: 4 },

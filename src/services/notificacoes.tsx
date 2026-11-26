@@ -6,6 +6,7 @@ import {
 } from "../database/dbGestor/dbConfiguracoes";
 import {
   type Despesa,
+  buscarDespesa,
   listarDespesas,
   renovarPendentes,
 } from "../database/dbGestor/dbDespesas";
@@ -19,14 +20,31 @@ const CANAL_ID = "vencimentos";
 const LIMITE_AGENDADAS = 60; // o iOS aceita no máximo 64 notificações agendadas
 const DIAS_PONTE = 2; // dias após o vencimento cobertos mesmo sem abrir o app
 
-// Como a notificação se comporta com o app aberto (aparece como banner)
+// Confere o estado atual antes de exibir um aviso que já estava em trânsito.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notificacao) => {
+    const dados = notificacao.request.content.data;
+    let exibir = true;
+    if (dados?.despesaId !== undefined) {
+      exibir = false;
+      const id = Number(dados.despesaId);
+      if (Number.isInteger(id) && id > 0) {
+        try {
+          const despesa = await buscarDespesa(id);
+          exibir = Boolean(despesa && !despesa.pago &&
+            (typeof dados.provisao !== "string" || dados.provisao === despesa.provisao));
+        } catch (erro) {
+          console.error("Não foi possível verificar o status da despesa:", erro);
+        }
+      }
+    }
+    return {
+      shouldShowBanner: exibir,
+      shouldShowList: exibir,
+      shouldPlaySound: exibir,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 const formatarMoeda = (valor: number) =>
@@ -169,6 +187,8 @@ function montarAvisos(d: Despesa, c: ConfigNotificacao): Aviso[] {
 // salvar configurações) e ao abrir o app.
 // ---------------------------------------------------------------------------
 async function executarSincronizacao() {
+  // Cancela os lembretes antigos antes de consultar dados ou pedir permissão.
+  await Notifications.cancelAllScheduledNotificationsAsync();
   await renovarPendentes();
   const [todasDespesas, receitas, apresentadas] = await Promise.all([
     listarDespesas(),
@@ -204,7 +224,6 @@ async function executarSincronizacao() {
 
   const permitido = await pedirPermissaoNotificacoes();
   if (!permitido) {
-    await Notifications.cancelAllScheduledNotificationsAsync();
     console.warn("Notificações desativadas: permissão não concedida.");
     return;
   }
@@ -227,7 +246,6 @@ async function executarSincronizacao() {
     .slice(0, LIMITE_AGENDADAS - recorrentes.length);
 
   const agendamentos = [...recorrentes, ...datados];
-  await Notifications.cancelAllScheduledNotificationsAsync();
   let agendadas = 0;
   for (const a of agendamentos) {
     try {

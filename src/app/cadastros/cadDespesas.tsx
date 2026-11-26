@@ -88,6 +88,8 @@ export default function CadDespesas() {
   const [observacao, setObservacao] = useState("");
   const [tagsIds, setTagsIds] = useState<number[]>([]);
   const [jaPaga, setJaPaga] = useState(false);
+  const [pagamentoRegistrado, setPagamentoRegistrado] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [fixa, setFixa] = useState(false);
   const [grupoParcelado, setGrupoParcelado] = useState(false);
   const [frequencia, setFrequencia] = useState<"semanal" | "mensal" | "anual">("mensal");
@@ -125,6 +127,8 @@ export default function CadDespesas() {
         setDataEmissao(isoParaDate(d.data_emissao));
         setObservacao(d.observacao ?? "");
         setTagsIds(lerTags(d.tags_ids));
+        setJaPaga(d.pago === 1);
+        setPagamentoRegistrado(d.pago === 1);
         setFixa(d.fixa === 1);
         setFrequencia(d.frequencia ?? "mensal");
         setGrupoParcelado(Boolean(d.grupo_parcelas_id));
@@ -150,6 +154,7 @@ export default function CadDespesas() {
   };
 
   const salvar = async () => {
+    if (salvando) return;
     const valorNumero = moedaParaNumero(valor);
     const parcelasNumero = Number(parcelas);
 
@@ -179,9 +184,9 @@ export default function CadDespesas() {
     };
 
     try {
-      // Modo edição: só atualiza os dados (o pagamento continua pelo botão "pagar")
+      setSalvando(true);
       if (idEdicao !== null) {
-        await atualizarDespesa(idEdicao, dados);
+        await atualizarDespesa(idEdicao, { ...dados, paga: jaPaga });
         await sincronizarNotificacoes();
 
         Alert.alert("Pronto", "Despesa atualizada!");
@@ -208,6 +213,8 @@ export default function CadDespesas() {
     } catch (erro) {
       console.error(erro);
       Alert.alert("Erro", "Não foi possível salvar a despesa.");
+    } finally {
+      setSalvando(false);
     }
   };
 
@@ -395,25 +402,27 @@ export default function CadDespesas() {
         </View>
       )}
 
-      {/* Marca a despesa como paga já no cadastro (só em despesa nova) */}
-      {!editando && (
+      {/* O pagamento registrado é preservado ao editar a despesa. */}
         <View style={styles.linhaSwitch}>
           <View style={styles.textosSwitch}>
-            <Text style={styles.switchTitulo}>Despesa paga</Text>
+            <Text style={styles.switchTitulo}>Status: {jaPaga ? "Paga" : "Pendente"}</Text>
             <Text style={styles.switchSubtitulo}>
               {jaPaga
-                ? Number(parcelas) > 1 ? "A primeira parcela será registrada como paga" : fixa ? "Paga — próximo vencimento no mês seguinte" : "Paga e descontada do saldo disponível"
-                : Number(parcelas) > 1 ? "Pagamento pendente" : "Ainda não paga"}
+                ? pagamentoRegistrado ? "Pagamento registrado. Sem avisos de vencimento."
+                  : !editando && utilizarParcelas && Number(parcelas) > 1 ? "A primeira parcela será paga e não receberá avisos de vencimento."
+                  : "Ao salvar, quita o restante, desconta do saldo e cancela os avisos deste vencimento."
+                : "Ative para registrar a despesa como paga."}
             </Text>
           </View>
           <Switch
             value={jaPaga}
             onValueChange={setJaPaga}
+            disabled={pagamentoRegistrado || salvando}
+            accessibilityLabel="Despesa paga"
             trackColor={{ false: "#D0D0D0", true: "#A5D6A7" }}
             thumbColor={jaPaga ? "#2E7D32" : "#F4F4F4"}
           />
         </View>
-      )}
 
       <Text style={styles.label}>Observação</Text>
       <TextInput
@@ -425,9 +434,9 @@ export default function CadDespesas() {
       />
       <Text style={styles.contador}>{observacao.length}/30</Text>
 
-      <TouchableOpacity style={styles.botao} onPress={salvar}>
+      <TouchableOpacity style={styles.botao} onPress={salvar} disabled={salvando}>
         <Text style={styles.botaoTexto}>
-          {editando ? "Salvar alterações" : "Salvar"}
+          {salvando ? "Salvando..." : editando ? "Salvar alterações" : "Salvar"}
         </Text>
       </TouchableOpacity>
       </ScrollView>

@@ -25,6 +25,7 @@ export default function CadAplicacao() {
   const [bancoId, setBancoId] = useState<number | null>(null);
   const [bancos, setBancos] = useState<Banco[]>([]);
   const [valor, setValor] = useState("");
+  const [observacao, setObservacao] = useState("");
   const [carregando, setCarregando] = useState(editando);
   const [salvando, setSalvando] = useState(false);
 
@@ -41,6 +42,7 @@ export default function CadAplicacao() {
         }
         setBancoId(aplicacao.banco_id);
         setValor(formatarValor(numeroParaTexto(aplicacao.valor)));
+        setObservacao(aplicacao.observacao ?? "");
       })
       .catch((erro) => {
         console.error(erro);
@@ -66,7 +68,7 @@ export default function CadAplicacao() {
     }
     try {
       setSalvando(true);
-      const dados = { bancoId, valor: valorNumero };
+      const dados = { bancoId, valor: valorNumero, observacao };
       if (idEdicao !== null) {
         await atualizarAplicacao(idEdicao, dados);
         Alert.alert("Pronto", "Aplicação atualizada.");
@@ -112,6 +114,19 @@ export default function CadAplicacao() {
         />
       </View>
 
+      <Text style={styles.label}>Observação</Text>
+      <TextInput
+        style={styles.inputObservacao}
+        value={observacao}
+        onChangeText={setObservacao}
+        placeholder="Ex.: objetivo, prazo ou detalhes da aplicação"
+        placeholderTextColor="#999999"
+        multiline
+        maxLength={500}
+        textAlignVertical="top"
+        accessibilityLabel="Observação da aplicação"
+      />
+
       <TouchableOpacity style={[styles.botao, (salvando || carregando) && styles.botaoDesativado]} onPress={salvar} disabled={salvando || carregando}>
         <Text style={styles.botaoTexto}>{salvando ? "Salvando..." : editando ? "Salvar alterações" : "Salvar aplicação"}</Text>
       </TouchableOpacity>
@@ -128,6 +143,7 @@ const styles = StyleSheet.create({
   campoValor: { backgroundColor: "#FFFFFF", borderRadius: 12, paddingHorizontal: 14, flexDirection: "row", alignItems: "center" },
   prefixo: { fontSize: 18, color: "#666666", marginRight: 8 },
   inputValor: { flex: 1, paddingVertical: 12, fontSize: 18, color: "#1A1A1A" },
+  inputObservacao: { backgroundColor: "#FFFFFF", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 96, fontSize: 16, color: "#1A1A1A" },
   cadastrarBanco: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 10 },
   cadastrarBancoTexto: { color: "#00897B", fontSize: 14, fontWeight: "600" },
   botao: { backgroundColor: "#00897B", borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 30 },

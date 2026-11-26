@@ -5,6 +5,7 @@
   },
   "build": {
     "apk": {
+      "node": "22.22.0",
       "distribution": "internal",
       "android": {
         "buildType": "apk"

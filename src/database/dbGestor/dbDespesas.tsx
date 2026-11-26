@@ -111,7 +111,7 @@ export async function buscarDespesa(id: number): Promise<Despesa | null> {
 }
 
 // Atualiza os dados de uma despesa já cadastrada.
-// Não mexe no campo "pago": o pagamento continua sendo feito por pagarDespesa.
+// A quitação solicitada na edição é registrada na mesma transação dos dados.
 export async function atualizarDespesa(
   id: number,
   d: {
@@ -124,6 +124,7 @@ export async function atualizarDespesa(
     frequencia?: "semanal" | "mensal" | "anual";
     parcelas?: number;
     tagsIds?: number[];
+    paga?: boolean;
   }
 ) {
   const db = await getDb();
@@ -137,6 +138,12 @@ export async function atualizarDespesa(
       await db.runAsync("UPDATE despesas SET nome = ?, data_emissao = ?, tags_ids = ? WHERE grupo_parcelas_id = ?", [d.nome, d.data_emissao ?? dataHojeISO(), JSON.stringify(d.tagsIds ?? []), atual.grupo_parcelas_id]);
       const total = await db.getFirstAsync<{ total: number | null }>("SELECT SUM(valor) AS total FROM despesas WHERE grupo_parcelas_id = ?", [atual.grupo_parcelas_id]);
       await db.runAsync("UPDATE grupos_parcelas SET nome = ?, tipo = '', valor_total = ? WHERE id = ?", [d.nome, total?.total ?? d.valor, atual.grupo_parcelas_id]);
+    }
+    if (d.paga) {
+      const atualizada = await db.getFirstAsync<Despesa>("SELECT * FROM despesas WHERE id = ?", [id]);
+      if (atualizada && !atualizada.pago) {
+        await registrarPagamentoNoBanco(db, atualizada, Math.max(0, atualizada.valor - (atualizada.valor_pago ?? 0)));
+      }
     }
   });
 }
@@ -191,22 +198,29 @@ async function registrarPagamento(id: number, valor: number) {
   const d = await db.getFirstAsync<Despesa>("SELECT * FROM despesas WHERE id = ?", [id]);
   if (!d || d.pago || valor <= 0) return;
   await db.withTransactionAsync(async () => {
-    const totalPago = (d.valor_pago ?? 0) + valor;
+    await registrarPagamentoNoBanco(db, d, valor);
+  });
+}
+
+async function registrarPagamentoNoBanco(db: Awaited<ReturnType<typeof getDb>>, d: Despesa, valor: number) {
+  const id = d.id;
+  const totalPago = (d.valor_pago ?? 0) + valor;
+  if (valor > 0) {
     await db.runAsync(
       "INSERT INTO pagamentos (despesa_id, nome, tipo, valor, provisao, tags_ids) VALUES (?, ?, ?, ?, ?, ?)",
       [d.id, d.nome, "", valor, d.provisao, d.tags_ids ?? "[]"]
     );
-    if (totalPago + 0.005 >= d.valor) {
-      if (d.fixa) {
-        const proximaProvisao = somarFrequencia(d.provisao, d.frequencia);
-        await db.runAsync("UPDATE despesas SET pago = 1, valor_pago = ?, provisao = ? WHERE id = ?", [d.valor, proximaProvisao, id]);
-      } else {
-        await db.runAsync("UPDATE despesas SET pago = 1, valor_pago = ? WHERE id = ?", [d.valor, id]);
-      }
+  }
+  if (totalPago + 0.005 >= d.valor) {
+    if (d.fixa) {
+      const proximaProvisao = somarFrequencia(d.provisao, d.frequencia);
+      await db.runAsync("UPDATE despesas SET pago = 1, valor_pago = ?, provisao = ? WHERE id = ?", [d.valor, proximaProvisao, id]);
     } else {
-      await db.runAsync("UPDATE despesas SET valor_pago = ? WHERE id = ?", [totalPago, id]);
+      await db.runAsync("UPDATE despesas SET pago = 1, valor_pago = ? WHERE id = ?", [d.valor, id]);
     }
-  });
+  } else {
+    await db.runAsync("UPDATE despesas SET valor_pago = ? WHERE id = ?", [totalPago, id]);
+  }
 }
 
 export async function unificarDespesas(origemId: number, destinoId: number) {

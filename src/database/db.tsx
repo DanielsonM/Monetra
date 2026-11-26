@@ -113,6 +113,7 @@ async function criarTabelas(db: SQLite.SQLiteDatabase) {
       banco TEXT NOT NULL,
       valor REAL NOT NULL,
       banco_id INTEGER,
+      observacao TEXT NOT NULL DEFAULT '',
       criado_em TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
     );
 
@@ -290,6 +291,9 @@ async function criarTabelas(db: SQLite.SQLiteDatabase) {
   const colunasAplicacoes = await db.getAllAsync<{ name: string }>("PRAGMA table_info(aplicacoes)");
   if (!colunasAplicacoes.some((c) => c.name === "banco_id")) {
     await db.execAsync("ALTER TABLE aplicacoes ADD COLUMN banco_id INTEGER;");
+  }
+  if (!colunasAplicacoes.some((c) => c.name === "observacao")) {
+    await db.execAsync("ALTER TABLE aplicacoes ADD COLUMN observacao TEXT NOT NULL DEFAULT ''; ");
   }
 
   // Converte os nomes de banco já digitados nas aplicações em cadastros vinculados.
