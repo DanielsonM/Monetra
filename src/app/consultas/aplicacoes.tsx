@@ -5,6 +5,7 @@ import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react
 import { SafeAreaView } from "react-native-safe-area-context";
 import InfoButton from "../../components/infoButton";
 import { excluirAplicacao, listarAplicacoes, type Aplicacao } from "../../database/dbGestor/dbAplicacoes";
+import { listarTags, nomesDasTags, type Tag } from "../../database/dbGestor/dbTags";
 
 const moeda = (valor: number) => valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataBR = (data: string) => {
@@ -15,12 +16,15 @@ const dataBR = (data: string) => {
 export default function Aplicacoes() {
   const router = useRouter();
   const [aplicacoes, setAplicacoes] = useState<Aplicacao[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]);
   const [carregando, setCarregando] = useState(true);
   const total = aplicacoes.reduce((soma, aplicacao) => soma + aplicacao.valor, 0);
 
   const carregar = useCallback(async () => {
     try {
-      setAplicacoes(await listarAplicacoes());
+      const [lista, tagsDisponiveis] = await Promise.all([listarAplicacoes(), listarTags()]);
+      setAplicacoes(lista);
+      setTags(tagsDisponiveis);
     } catch (erro) {
       console.error(erro);
       Alert.alert("Erro", "Não foi possível carregar as aplicações.");
@@ -52,6 +56,7 @@ export default function Aplicacoes() {
             <View style={styles.cardInfo}>
               <Text style={styles.banco} numberOfLines={1}>{item.banco}</Text>
               <Text style={styles.detalhe}>Cadastrada em {dataBR(item.criado_em)}</Text>
+              {!!nomesDasTags(item.tags_ids, tags).length && <Text style={styles.tags}>{nomesDasTags(item.tags_ids, tags).join(" · ")}</Text>}
               {!!item.observacao?.trim() && <Text style={styles.observacao}>{item.observacao}</Text>}
               {item.ultimo_saque_valor != null && item.ultimo_saque_data && <Text style={styles.detalheSaque}>Último saque: {moeda(item.ultimo_saque_valor)} · {dataBR(item.ultimo_saque_data)}</Text>}
             </View>
@@ -137,6 +142,7 @@ const styles = StyleSheet.create({
   cardInfo: { flex: 1, minWidth: 0 },
   banco: { fontSize: 17, fontWeight: "bold", color: "#1A1A1A" },
   detalhe: { fontSize: 12, color: "#666666", marginTop: 4 },
+  tags: { fontSize: 12, color: "#1565C0", fontWeight: "600", marginTop: 5 },
   observacao: { fontSize: 13, color: "#555555", marginTop: 6, lineHeight: 18 },
   detalheSaque: { fontSize: 12, color: "#1565C0", fontWeight: "600", marginTop: 4 },
   cardDireita: { alignItems: "flex-end", gap: 10 },

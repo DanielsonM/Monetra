@@ -133,9 +133,39 @@ export async function atualizarReceita(id: number, d: DadosReceita) {
 }
 
 // Liquida a receita: marca como recebida (passa a somar no saldo disponível)
-export async function receberReceita(id: number, bancoId: number) {
+export async function receberReceita(id: number, bancoId: number, dataOcorrencia?: string) {
   const db = await getDb();
-  await db.runAsync("UPDATE receitas SET recebido = 1, banco_id = ?, data_recebimento = ? WHERE id = ?", [bancoId, dataHojeISO(), id]);
+  const receita = await db.getFirstAsync<Receita>("SELECT * FROM receitas WHERE id = ?", [id]);
+  if (!receita || (receita.recebido && !dataOcorrencia)) throw new Error("Esta receita não está mais pendente.");
+
+  const dataRecebimento = dataHojeISO();
+  if (!receita.fixa || receita.grupo_parcelas_id) {
+    await db.runAsync("UPDATE receitas SET recebido = 1, banco_id = ?, data_recebimento = ? WHERE id = ?", [bancoId, dataRecebimento, id]);
+    return;
+  }
+
+  const vencimentoAtual = dataOcorrencia ?? receita.vencimento;
+  const proximoVencimento = somarUmMes(vencimentoAtual);
+  await db.withTransactionAsync(async () => {
+    if (dataOcorrencia) {
+      let ocorrenciaAnterior = somarUmMes(receita.vencimento);
+      let passos = 0;
+      while (ocorrenciaAnterior < dataOcorrencia && passos < 1200) {
+        await inserirReceitaFixaPendente(db, receita, ocorrenciaAnterior);
+        ocorrenciaAnterior = somarUmMes(ocorrenciaAnterior);
+        passos++;
+      }
+      await db.runAsync(
+        "INSERT INTO receitas (nome, valor, tipo, data, vencimento, observacao, recebido, data_recebimento, fixa, parcelas, numero_parcela, banco_id, tags_ids) VALUES (?, ?, ?, ?, ?, ?, 1, ?, 0, 1, 1, ?, ?)",
+        [receita.nome, receita.valor, "", dataOcorrencia, dataOcorrencia, receita.observacao, dataRecebimento, bancoId, receita.tags_ids]
+      );
+      await db.runAsync("UPDATE receitas SET fixa = 0 WHERE id = ?", [id]);
+    } else {
+      await db.runAsync("UPDATE receitas SET recebido = 1, data_recebimento = ?, banco_id = ?, fixa = 0 WHERE id = ?", [dataRecebimento, bancoId, id]);
+    }
+
+    await inserirReceitaFixaPendente(db, receita, proximoVencimento, true);
+  });
 }
 
 export async function unificarReceitas(origemId: number, destinoId: number) {
@@ -203,4 +233,24 @@ export async function totalReceitasRecebidas(): Promise<number> {
 function dataHojeISO() {
   const hoje = new Date();
   return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+}
+
+function somarUmMes(data: string) {
+  const [ano, mes, dia] = data.split("-").map(Number);
+  const proximoMes = new Date(ano, mes, 1);
+  const ultimoDia = new Date(proximoMes.getFullYear(), proximoMes.getMonth() + 1, 0).getDate();
+  const diaAjustado = Math.min(dia, ultimoDia);
+  return `${proximoMes.getFullYear()}-${String(proximoMes.getMonth() + 1).padStart(2, "0")}-${String(diaAjustado).padStart(2, "0")}`;
+}
+
+async function inserirReceitaFixaPendente(
+  db: Awaited<ReturnType<typeof getDb>>,
+  receita: Receita,
+  vencimento: string,
+  fixa = false
+) {
+  await db.runAsync(
+    "INSERT INTO receitas (nome, valor, tipo, data, vencimento, observacao, recebido, data_recebimento, fixa, parcelas, numero_parcela, banco_id, tags_ids) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?, 1, 1, NULL, ?)",
+    [receita.nome, receita.valor, "", vencimento, vencimento, receita.observacao, fixa ? 1 : 0, receita.tags_ids]
+  );
 }

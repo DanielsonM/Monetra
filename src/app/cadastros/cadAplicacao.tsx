@@ -1,12 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import InfoButton from "../../components/infoButton";
 import { atualizarAplicacao, buscarAplicacao, inserirAplicacao } from "../../database/dbGestor/dbAplicacoes";
 import { listarBancos, type Banco } from "../../database/dbGestor/dbBancos";
 import SeletorBanco from "../../components/seletorBanco";
+import SeletorTags from "../../components/seletorTags";
+import { lerTags } from "../../database/dbGestor/dbTags";
 
 const formatarValor = (texto: string) => {
   const digitos = texto.replace(/\D/g, "").slice(0, 12);
@@ -26,6 +28,7 @@ export default function CadAplicacao() {
   const [bancos, setBancos] = useState<Banco[]>([]);
   const [valor, setValor] = useState("");
   const [observacao, setObservacao] = useState("");
+  const [tagsIds, setTagsIds] = useState<number[]>([]);
   const [carregando, setCarregando] = useState(editando);
   const [salvando, setSalvando] = useState(false);
 
@@ -43,6 +46,7 @@ export default function CadAplicacao() {
         setBancoId(aplicacao.banco_id);
         setValor(formatarValor(numeroParaTexto(aplicacao.valor)));
         setObservacao(aplicacao.observacao ?? "");
+        setTagsIds(lerTags(aplicacao.tags_ids));
       })
       .catch((erro) => {
         console.error(erro);
@@ -68,7 +72,7 @@ export default function CadAplicacao() {
     }
     try {
       setSalvando(true);
-      const dados = { bancoId, valor: valorNumero, observacao };
+      const dados = { bancoId, valor: valorNumero, observacao, tagsIds };
       if (idEdicao !== null) {
         await atualizarAplicacao(idEdicao, dados);
         Alert.alert("Pronto", "Aplicação atualizada.");
@@ -87,6 +91,7 @@ export default function CadAplicacao() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <ScrollView contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
       <View style={styles.cabecalho}>
         <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="arrow-back" size={28} color="#1A1A1A" />
@@ -114,6 +119,8 @@ export default function CadAplicacao() {
         />
       </View>
 
+      <SeletorTags selecionadas={tagsIds} onChange={setTagsIds} />
+
       <Text style={styles.label}>Observação</Text>
       <TextInput
         style={styles.inputObservacao}
@@ -130,12 +137,14 @@ export default function CadAplicacao() {
       <TouchableOpacity style={[styles.botao, (salvando || carregando) && styles.botaoDesativado]} onPress={salvar} disabled={salvando || carregando}>
         <Text style={styles.botaoTexto}>{salvando ? "Salvando..." : editando ? "Salvar alterações" : "Salvar aplicação"}</Text>
       </TouchableOpacity>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F5F5F5", padding: 20 },
+  conteudo: { flexGrow: 1, paddingBottom: 20 },
   cabecalho: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 20 },
   titulo: { flex: 1, fontSize: 24, fontWeight: "bold", color: "#1A1A1A" },
   label: { fontSize: 14, color: "#666666", marginBottom: 6, marginTop: 14 },

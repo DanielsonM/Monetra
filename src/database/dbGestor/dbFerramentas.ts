@@ -109,7 +109,7 @@ export async function restaurarBackup(texto: string) {
     grupos_parcelas: ["id", "natureza", "nome", "tipo", "valor_total", "quantidade", "modo_valor", "data_emissao", "criado_em"],
     receitas: ["id", "nome", "valor", "tipo", "data", "vencimento", "observacao", "recebido", "data_recebimento", "fixa", "parcelas", "banco_id", "grupo_parcelas_id", "numero_parcela", "tags_ids", "criado_em"],
     bancos: ["id", "nome", "cor", "criado_em"],
-    aplicacoes: ["id", "banco", "valor", "banco_id", "observacao", "criado_em"],
+    aplicacoes: ["id", "banco", "valor", "banco_id", "observacao", "tags_ids", "criado_em"],
     saques_aplicacoes: ["id", "aplicacao_id", "banco_id", "banco_nome", "banco_cor", "valor", "data", "receita_id", "criado_em"],
     unificacoes: ["id", "natureza", "nome_unificado", "valor_unificado", "nome_origem", "valor_origem", "nome_destino", "valor_destino", "data_unificacao"],
     orcamentos: ["tipo", "limite"],

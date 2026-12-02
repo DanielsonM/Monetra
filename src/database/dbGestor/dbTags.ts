@@ -22,7 +22,7 @@ export async function criarTag(nome: string) {
 export async function excluirTag(id: number) {
   const db = await getDb();
   await db.withTransactionAsync(async () => {
-    for (const tabela of ["despesas", "receitas", "pagamentos"] as const) {
+    for (const tabela of ["despesas", "receitas", "pagamentos", "aplicacoes"] as const) {
       const linhas = await db.getAllAsync<{ id: number; tags_ids: string }>(`SELECT id, tags_ids FROM ${tabela} WHERE tags_ids LIKE ?`, [`%${id}%`]);
       for (const linha of linhas) {
         const ids = lerTags(linha.tags_ids).filter((tagId) => tagId !== id);

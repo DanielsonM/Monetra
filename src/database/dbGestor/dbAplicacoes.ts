@@ -12,10 +12,11 @@ export type Aplicacao = {
   ultimo_saque_data?: string | null;
   valor: number;
   observacao: string;
+  tags_ids: string;
   criado_em: string;
 };
 
-export type DadosAplicacao = { bancoId: number; valor: number; observacao: string };
+export type DadosAplicacao = { bancoId: number; valor: number; observacao: string; tagsIds: number[] };
 
 export type SaqueAplicacao = {
   id: number;
@@ -34,8 +35,8 @@ export async function inserirAplicacao(dados: DadosAplicacao) {
   const banco = await buscarBanco(dados.bancoId);
   if (!banco) throw new Error("Selecione um banco cadastrado.");
   const resultado = await db.runAsync(
-    "INSERT INTO aplicacoes (banco, banco_id, valor, observacao) VALUES (?, ?, ?, ?)",
-    [banco.nome, banco.id, dados.valor, dados.observacao.trim()]
+    "INSERT INTO aplicacoes (banco, banco_id, valor, observacao, tags_ids) VALUES (?, ?, ?, ?, ?)",
+    [banco.nome, banco.id, dados.valor, dados.observacao.trim(), JSON.stringify(dados.tagsIds.filter((id) => Number.isInteger(id) && id > 0))]
   );
   return resultado.lastInsertRowId;
 }
@@ -75,7 +76,7 @@ export async function atualizarAplicacao(id: number, dados: DadosAplicacao) {
   const db = await getDb();
   const banco = await buscarBanco(dados.bancoId);
   if (!banco) throw new Error("Selecione um banco cadastrado.");
-  await db.runAsync("UPDATE aplicacoes SET banco = ?, banco_id = ?, valor = ?, observacao = ? WHERE id = ?", [banco.nome, banco.id, dados.valor, dados.observacao.trim(), id]);
+  await db.runAsync("UPDATE aplicacoes SET banco = ?, banco_id = ?, valor = ?, observacao = ?, tags_ids = ? WHERE id = ?", [banco.nome, banco.id, dados.valor, dados.observacao.trim(), JSON.stringify(dados.tagsIds.filter((tagId) => Number.isInteger(tagId) && tagId > 0)), id]);
 }
 
 export async function excluirAplicacao(id: number) {

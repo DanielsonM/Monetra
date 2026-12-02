@@ -67,8 +67,10 @@ const formatarReal = (valor: number) =>
   valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 type ItemListaReceita =
-  | { chave: string; natureza: "receita"; receita: Receita }
-  | { chave: string; natureza: "grupo"; grupoId: number; receitas: Receita[] };
+  | { chave: string; natureza: "receita"; receita: ReceitaConsultada }
+  | { chave: string; natureza: "grupo"; grupoId: number; receitas: ReceitaConsultada[] };
+
+type ReceitaConsultada = Receita & { projetada?: true; receitaFixaOrigemId?: number };
 
 // Data de hoje no horário local (AAAA-MM-DD). Não usa toISOString, que
 // converte para UTC e pode mudar o dia dependendo do horário
@@ -76,6 +78,42 @@ const hojeISO = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+
+function proximaOcorrenciaReceita(dataISO: string): string {
+  const [ano, mes, dia] = dataISO.split("-").map(Number);
+  const proximoMes = new Date(ano, mes, 1);
+  const ultimoDia = new Date(proximoMes.getFullYear(), proximoMes.getMonth() + 1, 0).getDate();
+  return `${proximoMes.getFullYear()}-${String(proximoMes.getMonth() + 1).padStart(2, "0")}-${String(Math.min(dia, ultimoDia)).padStart(2, "0")}`;
+}
+
+function projetarReceitasFixas(receitas: Receita[], mes: string): ReceitaConsultada[] {
+  const projetadas: ReceitaConsultada[] = [];
+  for (const receita of receitas) {
+    if (!receita.fixa || receita.grupo_parcelas_id || receita.data.slice(0, 7) > mes || receita.vencimento.slice(0, 7) >= mes) continue;
+    let ocorrencia = receita.vencimento;
+    let passos = 0;
+    while (ocorrencia.slice(0, 7) < mes && passos < 1200) {
+      ocorrencia = proximaOcorrenciaReceita(ocorrencia);
+      passos++;
+    }
+    if (ocorrencia.slice(0, 7) === mes) {
+      projetadas.push({
+        ...receita,
+        id: -receita.id,
+        data: ocorrencia,
+        vencimento: ocorrencia,
+        recebido: 0,
+        data_recebimento: null,
+        banco_id: null,
+        banco_nome: null,
+        banco_cor: null,
+        projetada: true,
+        receitaFixaOrigemId: receita.id,
+      });
+    }
+  }
+  return projetadas;
+}
 
 // Define a situação da receita (datas em AAAA-MM-DD comparam bem como texto)
 const statusDe = (r: Receita, hoje: string): StatusReceita => {
@@ -96,7 +134,7 @@ export default function ConReceita() {
   const [tagSelecionada, setTagSelecionada] = useState<number | null>(null);
   const [tagsAbertas, setTagsAbertas] = useState(false);
   const [bancos, setBancos] = useState<Banco[]>([]);
-  const [receitaParaReceber, setReceitaParaReceber] = useState<Receita | null>(null);
+  const [receitaParaReceber, setReceitaParaReceber] = useState<ReceitaConsultada | null>(null);
   const [gruposAbertos, setGruposAbertos] = useState<Record<number, boolean>>({});
   const [modoSelecao, setModoSelecao] = useState(false);
   const [receitasSelecionadas, setReceitasSelecionadas] = useState<number[]>([]);
@@ -116,7 +154,10 @@ export default function ConReceita() {
     return () => clearInterval(intervalo);
   }, []);
 
-  const receitasDoMes = receitas.filter((r) => (r.recebido === 1 ? (r.data_recebimento ?? r.vencimento) : r.vencimento).startsWith(mesSelecionado));
+  const receitasDoMes: ReceitaConsultada[] = [
+    ...receitas.filter((r) => (r.recebido === 1 ? (r.data_recebimento ?? r.vencimento) : r.vencimento).startsWith(mesSelecionado)),
+    ...projetarReceitasFixas(receitas, mesSelecionado),
+  ];
   const totalRecebido = receitasDoMes.reduce((soma, r) => r.recebido === 1 ? soma + r.valor : soma, 0);
   const totalAReceber = receitasDoMes.reduce((soma, r) => r.recebido === 0 ? soma + r.valor : soma, 0);
   const total = totalRecebido + totalAReceber;
@@ -234,7 +275,7 @@ export default function ConReceita() {
     }, [carregar])
   );
 
-  const confirmarExclusao = (receita: Receita) => {
+  const confirmarExclusao = (receita: ReceitaConsultada) => {
     Alert.alert(
       "Excluir receita",
       `Deseja excluir "${receita.nome}" (${formatarReal(receita.valor)})?`,
@@ -280,7 +321,7 @@ export default function ConReceita() {
     );
   };
 
-  const confirmarRecebimento = (receita: Receita) => {
+  const confirmarRecebimento = (receita: ReceitaConsultada) => {
     if (bancos.length === 0) {
       Alert.alert("Cadastre um banco", "Para registrar o recebimento, primeiro cadastre o banco onde o valor entrou.", [
         { text: "Cancelar", style: "cancel" },
@@ -296,7 +337,7 @@ export default function ConReceita() {
     const receita = receitaParaReceber;
     setReceitaParaReceber(null);
     try {
-      await receberReceita(receita.id, bancoId);
+      await receberReceita(receita.receitaFixaOrigemId ?? receita.id, bancoId, receita.projetada ? receita.vencimento : undefined);
       await carregar();
     } catch (erro) {
       console.error(erro);
@@ -304,14 +345,14 @@ export default function ConReceita() {
     }
   };
 
-  const renderReceita = (item: Receita, compacta = false) => {
+  const renderReceita = (item: ReceitaConsultada, compacta = false) => {
     const status = statusDe(item, hoje);
 
     return (
       <TouchableOpacity
         style={compacta ? styles.itemGrupo : styles.card}
         activeOpacity={0.8}
-        onPress={() => modoSelecao ? alternarSelecao(item) : editar(item)}
+        onPress={item.projetada ? undefined : () => modoSelecao ? alternarSelecao(item) : editar(item)}
         accessibilityRole="button"
         accessibilityState={modoSelecao ? { selected: receitasSelecionadas.includes(item.id) } : undefined}
       >
@@ -322,6 +363,7 @@ export default function ConReceita() {
             Entrada: {dataISOparaBR(item.data)} · Venc.:{" "}
             {dataISOparaBR(item.vencimento)}
           </Text>
+          {item.projetada && <Text style={styles.detalheParcela}>Receita fixa · previsão</Text>}
           {item.grupo_parcelas_id && <Text style={styles.detalheParcela}>Parcela {item.numero_parcela} de {item.parcelas}</Text>}
           {item.banco_nome && <View style={styles.rotuloBanco}>
             <View style={[styles.corBanco, { backgroundColor: item.banco_cor || "#1565C0" }]} />
@@ -359,13 +401,13 @@ export default function ConReceita() {
               <Text style={styles.botaoReceberTexto}>Receber</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity
+          {!item.projetada && <TouchableOpacity
             onPress={() => confirmarExclusao(item)}
             hitSlop={10}
             activeOpacity={0.7}
           >
             <Ionicons name="trash-outline" size={20} color="#D32F2F" />
-          </TouchableOpacity>
+          </TouchableOpacity>}
         </View>
       </TouchableOpacity>
     );
@@ -401,7 +443,7 @@ export default function ConReceita() {
           <Ionicons name="arrow-back" size={28} color="#1A1A1A" />
         </TouchableOpacity>
         <Text style={styles.titulo}>Receitas</Text>
-        <InfoButton compacto titulo="Consulta de receitas" texto="Veja e gerencie as receitas cadastradas. O botão + cria uma receita; use a ação de recebimento para registrar quando o valor entrar. Em Unificar receitas a receber, escolha a receita que continuará e a que será somada. A operação fica em Históricos > Unificações." />
+        <InfoButton compacto titulo="Consulta de receitas" texto="Veja e gerencie as receitas cadastradas. Receitas fixas aparecem como previsão nos meses seguintes; ao registrar o recebimento, a próxima ocorrência mensal é criada automaticamente. Em Unificar receitas a receber, escolha a receita que continuará e a que será somada. A operação fica em Históricos > Unificações." />
       </View>
 
       {/* Resumo mensal com navegação entre meses */}
